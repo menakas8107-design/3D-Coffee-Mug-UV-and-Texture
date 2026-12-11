@@ -1,0 +1,159 @@
+```python
+import bpy
+import math
+
+# Clear existing objects
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete(use_global=False)
+
+# Create coffee mug
+bpy.ops.mesh.primitive_cylinder_add(
+    vertices=64,
+    radius=1,
+    depth=2,
+    location=(0, 0, 1)
+)
+
+mug = bpy.context.object
+mug.name = "Textured_Coffee_Mug"
+
+# Apply smooth shading
+for face in mug.data.polygons:
+    face.use_smooth = True
+
+# Add bevel modifier
+bevel = mug.modifiers.new("Bevel", 'BEVEL')
+bevel.width = 0.08
+bevel.segments = 3
+
+# Create UV map
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project()
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# Create material
+material = bpy.data.materials.new("Ceramic_Texture")
+material.use_nodes = True
+
+nodes = material.node_tree.nodes
+links = material.node_tree.links
+
+bsdf = nodes.get("Principled BSDF")
+
+# Colour
+bsdf.inputs["Base Color"].default_value = (
+    0.05, 0.2, 0.8, 1
+)
+
+# Roughness
+bsdf.inputs["Roughness"].default_value = 0.25
+
+# Create noise texture for surface detail
+noise = nodes.new("ShaderNodeTexNoise")
+noise.inputs["Scale"].default_value = 35
+
+bump = nodes.new("ShaderNodeBump")
+bump.inputs["Strength"].default_value = 0.12
+bump.inputs["Distance"].default_value = 0.03
+
+links.new(noise.outputs["Fac"], bump.inputs["Height"])
+links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+
+mug.data.materials.append(material)
+
+# Create handle
+bpy.ops.mesh.primitive_torus_add(
+    major_radius=0.65,
+    minor_radius=0.13,
+    location=(1, 0, 1)
+)
+
+handle = bpy.context.object
+handle.name = "Mug_Handle"
+
+handle.rotation_euler[1] = math.radians(90)
+handle.data.materials.append(material)
+
+# Ground
+bpy.ops.mesh.primitive_plane_add(
+    size=200,
+    location=(0, 0, 0)
+)
+
+ground = bpy.context.object
+
+# Create camera
+bpy.ops.object.camera_add(
+    location=(4, -7, 4)
+)
+
+camera = bpy.context.object
+
+direction = -camera.location
+camera.rotation_euler = direction.to_track_quat(
+    '-Z', 'Y'
+).to_euler()
+
+bpy.context.scene.camera = camera
+
+# Lighting
+def create_light(name, location, power):
+    bpy.ops.object.light_add(
+        type='AREA',
+        location=location
+    )
+
+    light = bpy.context.object
+    light.name = name
+    light.data.energy = power
+    light.data.shape = 'DISK'
+    light.data.size = 4
+
+    direction = -light.location
+    light.rotation_euler = direction.to_track_quat(
+        '-Z', 'Y'
+    ).to_euler()
+
+create_light("Key_Light", (4, -4, 6), 1000)
+create_light("Fill_Light", (-4, -2, 3), 500)
+create_light("Back_Light", (0, 4, 5), 1200)
+
+# Turntable animation
+mug.rotation_euler[2] = 0
+mug.keyframe_insert(
+    data_path="rotation_euler",
+    frame=1
+)
+
+mug.rotation_euler[2] = math.radians(360)
+mug.keyframe_insert(
+    data_path="rotation_euler",
+    frame=120
+)
+
+# Animation settings
+scene = bpy.context.scene
+
+scene.frame_start = 1
+scene.frame_end = 120
+
+scene.render.engine = 'BLENDER_EEVEE_NEXT'
+scene.render.resolution_x = 1080
+scene.render.resolution_y = 1080
+scene.render.resolution_percentage = 100
+
+scene.render.fps = 24
+
+# Video output
+scene.render.image_settings.file_format = 'FFMPEG'
+scene.render.ffmpeg.format = 'MPEG4'
+scene.render.filepath = "//Coffee_Mug_Turntable.mp4"
+
+# Save project
+bpy.ops.wm.save_as_mainfile(
+    filepath="//UV_Texture_Project.blend"
+)
+
+print("UV and Texture Project Completed!")
+```
